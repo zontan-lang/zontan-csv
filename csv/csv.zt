@@ -1,9 +1,12 @@
 module csv
 
+import std.text (byte_index_of, byte_index_of_any)
+
 
 struct Reader {
     text: Str,
-    separator: Int,
+    separator: Str,
+    separator_byte: Int,
     at: Int,
     end: Int,
     line_end: Int,
@@ -20,14 +23,13 @@ struct Failure {
     reason: Str,
 }
 
-const NEWLINE: Int = 10
+const NEWLINE: Str = "\n"
 const RETURN: Int = 13
-const QUOTE: Int = 34
-const COMMA: Int = 44
+const QUOTE: Str = "\""
+const QUOTE_BYTE: Int = 34
+const NEWLINE_BYTE: Int = 10
+const COMMA: Str = ","
 const BOM_BYTES: Int = 3
-const WORD_BYTES: Int = 8
-const BYTE_ONES: Int = 0x0101_0101_0101_0101
-const BYTE_HIGH_BITS: Int = 0x8080_8080_8080_8080
 
 pub fn parse_csv(text: Str) -> Result[List[List[Str]], Str] {
     parsed(text, COMMA)
@@ -36,7 +38,7 @@ pub fn parse_csv(text: Str) -> Result[List[List[Str]], Str] {
 pub fn parse_csv_with(text: Str, separator: Str) -> Result[List[List[Str]], Str]
     requires is_separator(separator)
 {
-    parsed(text, byte_at(separator, 0))
+    parsed(text, separator)
 }
 
 pub fn csv_text(rows: List[List[Str]]) -> Str {
@@ -63,7 +65,7 @@ fn is_separator(separator: Str) -> Bool {
 }
 
 fn is_separator_byte(b: Int) -> Bool {
-    b < 128 && b != QUOTE && b != RETURN && b != NEWLINE
+    b < 128 && b != QUOTE_BYTE && b != RETURN && b != NEWLINE_BYTE
 }
 
 fn bom_length(text: Str) -> Int {
@@ -74,9 +76,9 @@ fn bom_length(text: Str) -> Int {
     }
 }
 
-fn parsed(text: Str, separator: Int) -> Result[List[List[Str]], Str] {
+fn parsed(text: Str, separator: Str) -> Result[List[List[Str]], Str] {
     let start = bom_length(text)
-    let mut r = Reader { text: text, separator: separator, at: start, end: byte_len(text), line_end: -1, quote_at: -1, failure: Failure { at: -1, reason: "" } }
+    let mut r = Reader { text: text, separator: separator, separator_byte: byte_at(separator, 0), at: start, end: byte_len(text), line_end: -1, quote_at: -1, failure: Failure { at: -1, reason: "" } }
     match read_records(mut r) {
         Ok(rows) => Ok(rows),
         Err(failure) => Err(describe_failure(text, start, failure)),
@@ -109,7 +111,7 @@ fn without_return(text: Str, start: Int, line_end: Int) -> Int {
     if line_end > start && byte_at(text, line_end - 1) == RETURN { line_end - 1 } else { line_end }
 }
 
-fn split_plain(text: Str, separator: Int, start: Int, end: Int) -> List[Str] {
+fn split_plain(text: Str, separator: Str, start: Int, end: Int) -> List[Str] {
     let mut next = find_byte(text, separator, start, end)
     let mut fields = [byte_slice(text, start, next)]
     while next < end {
@@ -123,7 +125,7 @@ fn split_plain(text: Str, separator: Int, start: Int, end: Int) -> List[Str] {
 fn read_record(r: mut Reader) -> List[Str] {
     let mut fields: List[Str] = []
     while true {
-        if r.at < r.end && byte_at(r.text, r.at) == QUOTE {
+        if r.at < r.end && byte_at(r.text, r.at) == QUOTE_BYTE {
             fields = fields.push(read_quoted_field(mut r))
             if r.failure.at >= 0 {
                 return fields
@@ -140,7 +142,7 @@ fn read_record(r: mut Reader) -> List[Str] {
             r.at = if stop == r.line_end { without_return(r.text, start, stop) } else { stop }
             fields = fields.push(byte_slice(r.text, start, r.at))
         }
-        if r.at >= r.end || byte_at(r.text, r.at) != r.separator {
+        if r.at >= r.end || byte_at(r.text, r.at) != r.separator_byte {
             break
         }
         r.at += 1
@@ -169,7 +171,7 @@ fn read_quoted_field(r: mut Reader) -> Str {
     let mut pieces: List[Str] = []
     let mut segment = open + 1
     let mut close = find_byte(r.text, QUOTE, segment, r.end)
-    while close + 1 < r.end && byte_at(r.text, close + 1) == QUOTE {
+    while close + 1 < r.end && byte_at(r.text, close + 1) == QUOTE_BYTE {
         pieces = pieces.push(byte_slice(r.text, segment, close + 1))
         segment = close + 2
         close = find_byte(r.text, QUOTE, segment, r.end)
@@ -190,14 +192,14 @@ fn ends_field(r: Reader) -> Bool {
         return true
     }
     let b = byte_at(r.text, r.at)
-    b == r.separator || b == NEWLINE || b == RETURN && (r.at + 1 == r.end || byte_at(r.text, r.at + 1) == NEWLINE)
+    b == r.separator_byte || b == NEWLINE_BYTE || b == RETURN && (r.at + 1 == r.end || byte_at(r.text, r.at + 1) == NEWLINE_BYTE)
 }
 
 fn describe_failure(text: Str, start: Int, failure: Failure) -> Str {
     let mut line = 1
     let mut line_start = start
     for i in range(start, failure.at) {
-        if byte_at(text, i) == NEWLINE {
+        if byte_at(text, i) == NEWLINE_BYTE {
             line += 1
             line_start = i + 1
         }
@@ -213,16 +215,17 @@ fn describe_failure(text: Str, start: Int, failure: Failure) -> Str {
 
 fn written(rows: List[List[Str]], separator: Str) -> Str {
     let mut out = Writer { text: "" }
+    let special = separator + "\"\n\r"
     for i in range(0, rows.len()) {
         if i > 0 {
             put(mut out, "\n")
         }
-        write_record(mut out, rows[i], separator, i == 0)
+        write_record(mut out, rows[i], separator, special, i == 0)
     }
     out.text
 }
 
-fn write_record(out: mut Writer, row: List[Str], separator: Str, first_record: Bool) -> Unit {
+fn write_record(out: mut Writer, row: List[Str], separator: Str, special: Str, first_record: Bool) -> Unit {
     if row.len() == 1 && byte_len(row[0]) == 0 {
         put(mut out, "\"\"")
         return
@@ -232,7 +235,7 @@ fn write_record(out: mut Writer, row: List[Str], separator: Str, first_record: B
             put(mut out, separator)
         }
         let field = row[j]
-        if needs_quotes(field, separator) || first_record && j == 0 && bom_length(field) > 0 {
+        if needs_quotes(field, special) || first_record && j == 0 && bom_length(field) > 0 {
             write_quoted(mut out, field)
         } else {
             put(mut out, field)
@@ -240,15 +243,8 @@ fn write_record(out: mut Writer, row: List[Str], separator: Str, first_record: B
     }
 }
 
-fn needs_quotes(field: Str, separator: Str) -> Bool {
-    let wanted = byte_at(separator, 0)
-    for at in range(0, byte_len(field)) {
-        let b = byte_at(field, at)
-        if b == wanted || b == QUOTE || b == NEWLINE || b == RETURN {
-            return true
-        }
-    }
-    false
+fn needs_quotes(field: Str, special: Str) -> Bool {
+    byte_index_of_any(field, special, 0, byte_len(field)).is_some()
 }
 
 fn write_quoted(out: mut Writer, field: Str) -> Unit {
@@ -270,29 +266,12 @@ fn put(out: mut Writer, text: Str) -> Unit {
     out.text = out.text + text
 }
 
-fn find_byte(text: Str, wanted: Int, from: Int, to: Int) -> Int {
-    let bytes = to_bytes(text)
-    let pattern = wanted * BYTE_ONES
-    let mut at = from
-    while at + WORD_BYTES <= to {
-        let found = band(zero_bytes(bxor(le64(bytes, at), pattern)), BYTE_HIGH_BITS)
-        if found != 0 {
-            return at + trailing_zeros(found) / 8
-        }
-        at += WORD_BYTES
-    }
-    while at < to && byte_at(text, at) != wanted {
-        at += 1
-    }
-    at
+fn find_byte(text: Str, wanted: Str, from: Int, to: Int) -> Int {
+    byte_index_of(text, wanted, from, to).unwrap_or(to)
 }
 
 fn bom() -> Str {
     to_text(b"\xef\xbb\xbf").unwrap_or("")
-}
-
-fn zero_bytes(word: Int) -> Int {
-    band(wrapping_sub(word, BYTE_ONES), bnot(word))
 }
 
 test "RFC 4180 examples" {

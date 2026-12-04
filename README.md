@@ -35,9 +35,13 @@ times the library against `std.csv` and Go's `encoding/csv` (`ZONTAN_REPO` is a 
 
 ## Speed
 
-Measured 2026-11-30 on linux-arm64 (Docker), 200,000 records, median of 5, the pilot's tuned version, against `std.csv`
-of that day: parse 1.09x to 1.16x, write 1.42x to 1.71x. Against Go: parse 0.64x and 1.07x, write 1.08x and 0.92x.
-Later compiler and std work (`std.text.byte_index_of`) is not used by this version; re-run `bench/run.sh` before
+This version is written the natural way: byte search through `std.text.byte_index_of` and `byte_index_of_any`, the
+output built with `+`, no hand-made word loops. It is the library the Zontan compiler is measured against: the goal
+is at most 1.10x `std.csv`'s time on every row, won in the compiler and not by tuning this code.
+
+Measured 2026-12-04 on macOS arm64, a Zontan build after 0.1.0, 200,000 records, median of 9, against `std.csv`:
+parse 1.21x (plain) and 1.17x (quoted), write 1.65x (plain) and 1.40x (quoted), same peak memory. Re-run
+`bench/run.sh` before quoting numbers.
 
 ## Licence
 
