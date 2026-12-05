@@ -41,7 +41,7 @@ is at most 1.10x `std.csv`'s time on every row, won in the compiler and not by t
 
 Measured 2026-12-05, 200,000 records, best of 9, time against `std.csv` of the same build.
 
-With compiler changes that are not yet in a public Zontan release:
+With the compiler changes that Zontan 0.2.0 ships, measured before the release:
 
 | | macOS arm64 | Linux arm64 container | Linux x86-64 |
 |---|---|---|---|
@@ -50,8 +50,9 @@ With compiler changes that are not yet in a public Zontan release:
 | parse quoted | 1.09x | 1.09x | 1.00x |
 | write quoted | 1.01x | 1.03x | 0.88x |
 
-With the released 0.1.0 on macOS arm64 the goal is not met: parse 1.21x (plain) and 1.16x (quoted), write 1.64x and
-1.39x. Peak memory equals `std.csv`'s. Re-run `bench/run.sh` before quoting numbers.
+With the released 0.2.0 binary on macOS arm64 the goal is met: parse 1.07x (plain) and 1.06x (quoted), write 0.99x
+and 1.05x. With 0.1.0 it is not: parse 1.21x and 1.16x, write 1.64x and 1.39x. Peak memory equals `std.csv`'s. Re-run
+`bench/run.sh` before quoting numbers.
 
 ## Licence
 
