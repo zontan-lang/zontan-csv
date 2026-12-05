@@ -39,9 +39,19 @@ This version is written the natural way: byte search through `std.text.byte_inde
 output built with `+`, no hand-made word loops. It is the library the Zontan compiler is measured against: the goal
 is at most 1.10x `std.csv`'s time on every row, won in the compiler and not by tuning this code.
 
-Measured 2026-12-04 on macOS arm64, a Zontan build after 0.1.0, 200,000 records, median of 9, against `std.csv`:
-parse 1.21x (plain) and 1.17x (quoted), write 1.65x (plain) and 1.40x (quoted), same peak memory. Re-run
-`bench/run.sh` before quoting numbers.
+Measured 2026-12-05, 200,000 records, best of 9, time against `std.csv` of the same build.
+
+With compiler changes that are not yet in a public Zontan release:
+
+| | macOS arm64 | Linux arm64 container | Linux x86-64 |
+|---|---|---|---|
+| parse plain | 1.09x | 1.09x | 0.95x |
+| write plain | 0.97x | 0.96x | 0.85x |
+| parse quoted | 1.09x | 1.09x | 1.00x |
+| write quoted | 1.01x | 1.03x | 0.88x |
+
+With the released 0.1.0 on macOS arm64 the goal is not met: parse 1.21x (plain) and 1.16x (quoted), write 1.64x and
+1.39x. Peak memory equals `std.csv`'s. Re-run `bench/run.sh` before quoting numbers.
 
 ## Licence
 
